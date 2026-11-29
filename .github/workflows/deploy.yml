@@ -10,8 +10,6 @@ on:
 # Provide permission to clone the repo and deploy it to GitHub Pages
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: 'pages'
@@ -26,7 +24,7 @@ jobs:
       deploy-host: ${{ steps.check.outputs.host }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         sparse-checkout: hugoblox.yaml
         sparse-checkout-cone-mode: false
@@ -34,18 +32,8 @@ jobs:
     - name: Check deploy host
       id: check
       run: |
-        # Install pinned yq version for robust YAML parsing
-        YQ_VERSION="v4.44.1"
-        if ! wget -q --tries=3 --waitretry=1 -O /tmp/yq \
-          "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"; then
-          echo "::error::Failed to download yq"
-          exit 1
-        fi
-        sudo mv /tmp/yq /usr/local/bin/yq
-        sudo chmod +x /usr/local/bin/yq
-        
-        # Read deploy.host from hugoblox.yaml, default to github-pages
-        HOST=$(yq '.deploy.host // ""' hugoblox.yaml 2>/dev/null | grep -v '^null$' || true)
+        # Read deploy.host from the simple project configuration.
+        HOST=$(sed -nE "s/^[[:space:]]*host:[[:space:]]*['\"]?([a-z-]+)['\"]?[[:space:]]*$/\1/p" hugoblox.yaml | head -n 1)
         HOST=${HOST:-github-pages}
         
         # Validate known hosts
@@ -62,7 +50,8 @@ jobs:
     needs: config
     if: github.repository_owner != 'HugoBlox'
     uses: ./.github/workflows/build.yml
-    secrets: inherit
+    secrets:
+      HUGO_BLOX_LICENSE: ${{ secrets.HUGO_BLOX_LICENSE }}
 
   # Deploy website to GitHub Pages hosting (only if configured)
   deploy:
@@ -80,4 +69,4 @@ jobs:
     steps:
     - name: Deploy to GitHub Pages
       id: deployment
-      uses: actions/deploy-pages@v4
+      uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
