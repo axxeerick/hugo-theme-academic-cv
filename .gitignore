@@ -40,18 +40,36 @@ node_modules/
 .npmrc
 .netrc
 .pypirc
+.htpasswd
 credentials.json
 secrets.json
+service-account*.json
+*-service-account.json
+firebase-adminsdk*.json
+application_default_credentials.json
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
 *.pem
 *.key
 *.p12
 *.pfx
 *.jks
 *.keystore
+*.ovpn
+.aws/credentials
+**/.aws/credentials
+.config/gcloud/application_default_credentials.json
+**/.config/gcloud/application_default_credentials.json
 
 # Interactive R session state can contain commands, paths, or credentials
 .Rhistory
 **/.Rhistory
+.Renviron
+**/.Renviron
+.Rproj.user/
+**/.Rproj.user/
 .RData
 .Ruserdata
 

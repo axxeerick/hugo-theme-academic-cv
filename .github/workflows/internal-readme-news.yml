@@ -10,14 +10,16 @@ on:
 
 # Provide permission to clone the repo and deploy it to GitHub Pages
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   update:
     if: github.repository_owner == 'HugoBlox'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: HugoBlox/gh-action-updater@v2
+      - uses: HugoBlox/gh-action-updater@a781ff6f29558eeeec91efce7a92f9ee04a07f9c # v2
         with:
           feed-url: https://hugoblox.com/rss.xml
           readme-section: news

@@ -1,98 +1,110 @@
 name: Upgrade HugoBlox
 
 on:
+  # Upgrades are intentionally manual so dependency changes are reviewed first.
   workflow_dispatch:
-    inputs:
-      version_type:
-        description: 'Upgrade to version'
-        required: true
-        default: 'Stable'
-        type: choice
-        options:
-        - Stable
-        - Beta (Preview)
-  schedule:
-    # Run at 05:00 on Monday
-    - cron: '0 5 * * 1'
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
-# Prevent duplicate upgrade runs
 concurrency:
   group: upgrade-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  upgrade:
-    name: Upgrade
+  prepare-upgrade:
+    name: Prepare upgrade patch
     if: github.repository_owner != 'HugoBlox'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      HUGOBLOX_CLI_VERSION: '0.12.8'
+
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
-          package_json_path: ./package.json
           run_install: false
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.23'
 
-      - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v3
+      - name: Set up Hugo
+        uses: peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf # v3
         with:
-          hugo-version: 'latest'
+          hugo-version: '0.156.0'
           extended: true
 
-      - name: Run Upgrade CLI
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Use manual input or default to stable for scheduled runs
-          VERSION_TYPE: ${{ inputs.version_type || 'Stable' }}
+      - name: Run pinned upgrade CLI
+        run: pnpm dlx "hugoblox@${HUGOBLOX_CLI_VERSION}" upgrade --yes --ci
+
+      - name: Create reviewable patch
         run: |
-          FLAGS="--yes --ci"
-          
-          if [ "$VERSION_TYPE" == "Beta (Preview)" ]; then
-            FLAGS="$FLAGS --canary"
-          fi
-          
-          echo "Running upgrade with flags: $FLAGS"
-          pnpm dlx hugoblox@latest upgrade $FLAGS
+          git add -A
+          git diff --cached --binary --full-index > hugoblox-upgrade.patch
 
-
-      - name: Create Pull Request
-        uses: peter-evans/create-pull-request@v6
+      - name: Upload upgrade patch
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "chore(deps): upgrade hugoblox modules"
-          title: "⬆️ Upgrade HugoBlox Modules"
+          name: hugoblox-upgrade-patch
+          path: hugoblox-upgrade.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  create-pull-request:
+    name: Create upgrade pull request
+    needs: prepare-upgrade
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Download upgrade patch
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: hugoblox-upgrade-patch
+
+      - name: Apply upgrade patch
+        run: |
+          if [ -s hugoblox-upgrade.patch ]; then
+            git apply --index hugoblox-upgrade.patch
+          else
+            echo "No upgrade changes were generated."
+          fi
+          rm -f hugoblox-upgrade.patch
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6
+        with:
+          token: ${{ github.token }}
+          commit-message: 'chore(deps): upgrade HugoBlox modules'
+          title: 'Upgrade HugoBlox modules'
           body: |
-            This PR upgrades the [HugoBlox](https://hugoblox.com) modules to the latest version.
-            
-            **Changes:**
-            - Updated Hugo Modules (go.mod/go.sum)
-            - Applied automatic migrations (if any)
-            
-            **Verification:**
-            - [ ] Check the Deploy Preview to ensure everything looks correct.
-            - [ ] Merge this PR to apply the updates.
-          branch: "chore/upgrade-hugoblox-${{ github.run_id }}"
+            This manually triggered pull request applies changes generated by
+            the pinned HugoBlox CLI (`0.12.8`). Review the diff and deploy
+            preview before merging.
+          branch: hugoblox-upgrade-${{ github.run_id }}
           delete-branch: true
           base: main
-          labels: |
-            dependencies
-            automated-pr
+          labels: dependencies, automated-pr
